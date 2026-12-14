@@ -1,2 +1,61 @@
-# aegis-ai
-In-progress local-first e-commerce data and AI platform. FastAPI and Next.js prototype; planned governed analytics, RAG, and approval-controlled pipeline recovery.
+# Aegis AI
+
+### Enterprise Data Intelligence & Pipeline Reliability
+
+**From business questions to trusted answers. From pipeline incidents to controlled recovery.**
+
+Aegis AI is a local-first platform project designed to bring governed analytics, contextual knowledge retrieval, and pipeline reliability into one engineering architecture. Its focus is e-commerce operations, where trustworthy answers depend on both accurate data and reliable pipelines.
+
+## Platform vision
+
+Aegis AI targets two complementary workflows:
+
+- **Data Intelligence:** translate business questions into governed, read-only SQL; retrieve relevant business definitions and documentation; present answers grounded in query results and cited sources.
+- **Pipeline Reliability:** investigate incidents using logs, schemas, metadata and runbooks; propose bounded recovery actions; route consequential changes through independent authorization and human approval.
+
+A shared evaluation and observability layer is designed to measure answer quality, SQL correctness, diagnostic accuracy, recovery safety and execution latency.
+
+## Architecture
+
+| Layer | Design responsibility |
+| --- | --- |
+| User experience | Analytics dashboard, questions, incident evidence and review workflows |
+| API and application services | Validated requests, business logic and controlled access to resources |
+| Data platform | E-commerce ingestion, transformations, curated analytics and data-quality checks |
+| Intelligence workflows | Separate assistants for read-only analytics and incident investigation |
+| Recovery controls | Allowlisted proposals, deterministic policy checks, approval and outcome verification |
+| Evaluation and observability | Reproducible assessments, traces, metrics and operational visibility |
+
+## Engineering principles
+
+- **Evidence-grounded answers:** SQL computes structured facts; retrieval supplies documented context.
+- **Separation of authority:** assistant recommendations do not grant permission to execute changes.
+- **Least privilege:** distinct identities, credentials and toolsets for analytics and operational workflows.
+- **Local-first execution:** resource-conscious development with local model inference as an architectural goal.
+- **Verifiable behavior:** reproducible checks, explicit failure handling and measured outcomes.
+
+## Application foundation
+
+The local application foundation includes a FastAPI order-summary endpoint and a Next.js dashboard built with React and TypeScript. The dashboard uses reusable metric components, asynchronous refresh, loading and error states, and explicit messaging when displaying values from a previous successful request. A native HTML/CSS/JavaScript lab documents the underlying browser-to-API interaction.
+
+The endpoint currently uses labeled mock data. The architecture above describes the intended platform scope; the repository currently contains project documentation, with application source to follow.
+
+## Technology architecture
+
+| Area | Technologies |
+| --- | --- |
+| Application foundation | Python, FastAPI, Next.js, React, TypeScript, Tailwind CSS |
+| Proposed data and orchestration layer | PostgreSQL, Airflow, S3-compatible object storage |
+| Proposed AI and retrieval layer | LM Studio, LangGraph, Qdrant |
+| Proposed evaluation and observability | MLflow, OpenTelemetry, Prometheus, Grafana |
+| Proposed local deployment | Docker Compose |
+
+## Example target workflows
+
+**Business analytics:** Ask how revenue varies by product category, retrieve the relevant metric definition, and return results from approved analytics views with supporting context.
+
+**Pipeline investigation:** Investigate a failed ingestion run, assemble relevant logs and runbook guidance, propose an authorized recovery action, and verify the outcome after approval.
+
+## Verification approach
+
+Manual integration checks have covered the local mock API, dashboard connectivity and failure/recovery behavior. Broader acceptance criteria cover reproducible setup, automated tests, retrieval quality, SQL validation, authorization boundaries and recovery outcomes.
