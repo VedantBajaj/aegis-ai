@@ -1,5 +1,11 @@
 # Aegis AI
 
+## Run the Phase 1 implementation
+
+The local foundation now includes a FastAPI API, the Next.js dashboard, health/readiness checks, and a bounded LM Studio chat adapter. Order metrics are mock data; the model has no database, RAG, or execution tools yet.
+
+See [Phase 1 setup and verification](docs/PHASE_1.md) for Docker/native startup and [observed implementation status](docs/PHASE_1_STATUS.md) for test evidence and pending checks. The sections below describe the broader platform vision, not completed Phase 1 capabilities.
+
 ### Enterprise Data Intelligence & Pipeline Reliability
 
 **From business questions to trusted answers. From pipeline incidents to controlled recovery.**

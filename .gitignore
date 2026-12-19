@@ -23,5 +23,9 @@ coverage/
 
 # Logs and operating-system files
 *.log
+artifacts/
+*.gguf
+*.safetensors
+data/
 .DS_Store
 Thumbs.db

@@ -2,9 +2,10 @@
 "use client";
 
 import { useState } from "react";
+import ModelPanel from "./model-panel";
 
 const API_URL =
-  "http://127.0.0.1:8000/api/orders/summary";
+  `${process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000"}/api/orders/summary`;
 
 interface OrderSummary {
   total_orders: number;
@@ -46,7 +47,7 @@ export default function Home() {
     setError(null);
 
     try {
-      const response = await fetch(API_URL);
+      const response = await fetch(API_URL, { signal: AbortSignal.timeout(10000), cache: "no-store" });
 
       if (!response.ok) {
         throw new Error(
@@ -54,11 +55,17 @@ export default function Home() {
         );
       }
 
-      const data: OrderSummary = await response.json();
+      const data: unknown = await response.json();
+      if (!data || typeof data !== "object" ||
+          !("total_orders" in data) || typeof data.total_orders !== "number" || !Number.isInteger(data.total_orders) || data.total_orders < 0 ||
+          !("total_revenue" in data) || typeof data.total_revenue !== "number" || !Number.isFinite(data.total_revenue) || data.total_revenue < 0 ||
+          !("currency" in data) || data.currency !== "USD" ||
+          !("source" in data) || data.source !== "mock") {
+        throw new Error("Invalid order summary response");
+      }
 
-      setSummary(data);
+      setSummary(data as OrderSummary);
 
-      console.log("Received backend data:", data);
     } catch (err) {
       setError("Unable to retrieve data from backend.");
 
@@ -77,7 +84,7 @@ export default function Home() {
         </h1>
 
         <p className="mt-2 text-slate-400">
-          Enterprise Data & AI Platform
+          Enterprise Data & AI Platform · Phase 1 local foundation
         </p>
 
         <h2 className="mb-4 mt-10 text-xl font-semibold">
@@ -110,7 +117,7 @@ export default function Home() {
         </div>
 
         <p className="mt-5 text-sm text-slate-400">
-          Data Source: {summary?.source ?? "Not loaded"}
+          Data Source: {summary?.source ?? "Not loaded"} · Demonstration metrics, not live business data
         </p>
 
         <p role="status" className="mt-3 text-sm">
@@ -135,6 +142,7 @@ export default function Home() {
           {loading ? "Loading..." : "Refresh Orders"}
         </button>
 
+        <ModelPanel />
       </div>
     </main>
   );
