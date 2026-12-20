@@ -6,6 +6,8 @@ The local foundation now includes a FastAPI API, the Next.js dashboard, health/r
 
 See [Phase 1 setup and verification](docs/PHASE_1.md) for Docker/native startup and [observed implementation status](docs/PHASE_1_STATUS.md) for test evidence and pending checks. The sections below describe the broader platform vision, not completed Phase 1 capabilities.
 
+Start one copy of the stack with `docker compose up -d --build --wait`. Open the [dashboard](http://127.0.0.1:3000/) or [AI playground](http://127.0.0.1:3000/#assistant). The API listens on [port 8000](http://127.0.0.1:8000/docs). See the [Phase 1 engineering guide](docs/learning/AEGIS_AI_Phase_01_Engineering_Foundations.pdf) for background.
+
 ### Enterprise Data Intelligence & Pipeline Reliability
 
 **From business questions to trusted answers. From pipeline incidents to controlled recovery.**
@@ -44,7 +46,7 @@ A shared evaluation and observability layer is designed to measure answer qualit
 
 The local application foundation includes a FastAPI order-summary endpoint and a Next.js dashboard built with React and TypeScript. The dashboard uses reusable metric components, asynchronous refresh, loading and error states, and explicit messaging when displaying values from a previous successful request. A native HTML/CSS/JavaScript lab documents the underlying browser-to-API interaction.
 
-The endpoint currently uses labeled mock data. The architecture above describes the intended platform scope; the repository currently contains project documentation, with application source to follow.
+Refresh data loads a labeled sample and computes average order value in the browser. Check model asks whether LM Studio lists the configured model. Send question makes a separate inference request through FastAPI. Each question is independent. Activity and replies disappear when the tab reloads.
 
 ## Technology architecture
 

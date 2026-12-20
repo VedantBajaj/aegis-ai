@@ -15,13 +15,15 @@ notepad .env
 # Set LM_STUDIO_API_KEY if server authentication is enabled.
 docker version
 docker compose config --quiet
-docker compose up -d --build
+docker compose up -d --build --wait
 docker compose ps
 ```
 
 Open http://127.0.0.1:3000. API documentation is at http://127.0.0.1:8000/docs.
 
-The browser calls the loopback-published API. The API container calls `host.docker.internal:1234`, not its own localhost. If this connection fails, check LM Studio bind settings, Docker host routing, authentication and firewall scope. Do not expose LM Studio to an unrestricted network. The API and UI are a local development setup without application authentication; keep loopback port bindings. CORS is not authorization.
+Use one frontend at a time. If Compose already owns 3000, rebuild it with `docker compose up -d --build --wait frontend`. A second dev server on 3001 has a different browser origin and the default API rejects it. Native dev now pins 3000 and exits on a conflict. To switch both services to native mode, first run `docker compose stop` in this project.
+
+The browser calls the loopback-published API. The API container uses `LM_STUDIO_BASE_URL` from the local configuration, defaulting to `http://host.docker.internal:1234/v1`. Container localhost refers to the container itself. Check the server binding, Docker host routing, authentication and firewall scope if the host is unreachable. Restrict LM Studio to trusted clients. Keep the unauthenticated UI and API bound to loopback. CORS controls browser access only.
 
 Compose health checks use liveness so the dashboard remains usable when the model is offline. `/ready` independently returns 503 until the configured model is listed. Readiness lists models; it does not perform inference on every probe. Single-process API generation is bounded to one request at a time; excess concurrent requests receive 429. Do not add workers without revisiting that bound.
 
@@ -66,18 +68,27 @@ Native Python reads process environment variables; it does not automatically loa
 .venv/Scripts/python.exe -m unittest discover -s tests -v
 # From frontend:
 npm run lint
+./node_modules/.bin/tsc.cmd --noEmit
+node --test tests/api.test.mjs
 npm run build
 # From repo root, with a real model running:
+$env:LM_STUDIO_BASE_URL = 'http://127.0.0.1:1234/v1' # replace with the Windows-reachable URL
 $env:LM_STUDIO_MODEL = 'YOUR_ACTUAL_CHAT_MODEL_ID'
 ./scripts/verify-phase1.ps1
-docker compose down
-docker compose up -d
+docker compose stop
+docker compose up -d --wait
 ./scripts/verify-phase1.ps1
+# Optional browser suite, using Python with Playwright and Chromium installed
+python scripts/check-dashboard.py
 ```
 
 Backend tests start actual HTTP API and model-stub listeners on ephemeral loopback ports. They verify schema validation, success, readiness failure/recovery, timeout, malformed/oversized provider output, sanitized errors, unavailable server, CORS and concurrency. Stub tests do not prove real inference. The standard-library unittest runner avoids adding a test-only dependency; pytest can also collect these tests if installed.
 
-Browser acceptance: refresh orders, confirm the mock label, stop the API, refresh again and confirm that last values are marked stale. Restart the API and retry. Use Check model, then Ask local model. Stop LM Studio and confirm a visible failure with no fabricated answer; restart it and retry. Record the actual model, quantization, context, hardware settings and repeated cold/warm latency before claiming an inference benchmark.
+The smoke script uses process variables or explicit `-ModelBase` and `-Model` arguments. Use the same model and server as the API. The script and adapter append `/no_think` only for `qwen/qwen3-4b` because this model exhausted a 64-token test before producing an answer. A length-limited completion raises a visible error. The original guide's generic 64-token example may fail with this model.
+
+The browser suite uses Python Playwright (tested with 1.55.0 and Chromium). If needed, install it in a separate test environment with `python -m pip install playwright==1.55.0` and `python -m playwright install chromium`. It checks 1440 × 900 and 390 × 844, injects failure responses, then uses real services for recovery and chat. Screenshots go to ignored `artifacts/phase1/`.
+
+For a real outage drill, select **Refresh data**, run `docker compose stop api`, and refresh again in the same tab. Confirm stale values. Run `docker compose up -d --wait api` and refresh to recover. Select **Check model** and **Send question** separately. To test an actual provider outage when LM Studio can be interrupted, stop its server and check the failure and retained prompt. Restart it and retry. Record settings and repeated cold/warm measurements before claiming a benchmark.
 
 ## Design choices and limits
 

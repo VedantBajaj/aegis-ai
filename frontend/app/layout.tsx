@@ -3,8 +3,8 @@ import "./globals.css";
 
 
 export const metadata: Metadata = {
-  title: "AEGIS AI | Local Platform",
-  description: "Local commerce dashboard and AI connection",
+  title: "AEGIS AI | Intelligence Workspace",
+  description: "Your commerce workspace for sample order insights and local AI exploration.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -59,6 +59,9 @@ class ModelAdapter:
             raise ModelError("model_busy", 429)
         async with self.busy:
             await self.ready()
+            # This Qwen template can spend the whole local budget before answering.
+            if self.settings.model == "qwen/qwen3-4b":
+                question += "\n/no_think"
             started = time.perf_counter()
             data = await self.request("POST", "/chat/completions", {
                 "model": self.settings.model,
@@ -69,10 +72,13 @@ class ModelAdapter:
                 "max_tokens": max_tokens, "stream": False, "temperature": 0.2,
             })
             try:
-                answer = data["choices"][0]["message"]["content"]
+                choice = data["choices"][0]
+                if choice.get("finish_reason") == "length":
+                    raise ModelError("model_output_truncated", 502)
+                answer = choice["message"]["content"]
                 if not isinstance(answer, str) or not answer.strip():
                     raise ValueError("Empty answer")
-            except (KeyError, IndexError, TypeError, ValueError) as exc:
+            except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
                 raise ModelError("invalid_model_response", 502) from exc
             return {"answer": answer.strip(), "model": self.settings.model,
                     "latency_ms": round((time.perf_counter() - started) * 1000, 2), "source": "local_model"}

@@ -19,6 +19,7 @@ from app.config import Settings
 class PlatformTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.mode = "ok"
+        self.model_id = "test-chat"
         self.captured = None
 
         async def models(request):
@@ -26,7 +27,7 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
                 return web.Response(status=401, text="private provider detail")
             if self.mode == "malformed_models":
                 return web.json_response({"data": [None]})
-            return web.json_response({"data": [] if self.mode == "missing" else [{"id": "test-chat"}]})
+            return web.json_response({"data": [] if self.mode == "missing" else [{"id": self.model_id}]})
 
         async def chat(request):
             self.captured = await request.json()
@@ -36,6 +37,8 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
                 return web.Response(text="not json")
             if self.mode == "bad_shape":
                 return web.json_response({"choices": []})
+            if self.mode == "truncated":
+                return web.json_response({"choices": [{"finish_reason": "length", "message": {"content": "partial"}}]})
             if self.mode == "oversized":
                 return web.Response(body=b"x" * 2_000_001)
             return web.json_response({"choices": [{"message": {"content": "SQL queries structured data."}}]})
@@ -48,7 +51,7 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
         site = web.TCPSite(self.runner, "127.0.0.1", 0)
         await site.start()
         port = site._server.sockets[0].getsockname()[1]
-        self.settings = Settings(base_url=f"http://127.0.0.1:{port}/v1", model="test-chat", timeout=1)
+        self.settings = Settings(base_url=f"http://127.0.0.1:{port}/v1", model=self.model_id, timeout=1)
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
         self.base = f"http://127.0.0.1:{self.sock.getsockname()[1]}"
@@ -98,6 +101,22 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.captured["messages"][-1]["content"], "Explain SQL.")
         self.assertEqual(self.captured["max_tokens"], 64)
         self.assertNotIn("tools", self.captured)
+
+    async def test_qwen_answer_budget(self):
+        from dataclasses import replace
+        from app.model import ModelAdapter
+
+        self.model_id = "qwen/qwen3-4b"
+        adapter = ModelAdapter(replace(self.settings, model=self.model_id))
+        await adapter.chat("Explain SQL.", 64)
+        self.assertEqual(self.captured["messages"][-1]["content"], "Explain SQL.\n/no_think")
+        self.assertEqual(self.captured["max_tokens"], 64)
+
+    async def test_truncated_answer_is_not_a_success(self):
+        self.mode = "truncated"
+        status, data, _ = await self.request("/api/chat", {"question": "hi"})
+        self.assertEqual((status, data["error"]), (502, "model_output_truncated"))
+        self.assertNotIn("partial", json.dumps(data))
 
     async def test_validation_rejects_empty_excess_and_unknown_fields(self):
         for payload in ({"question": "   "}, {"question": "x" * 4001}, {"question": "hi", "max_tokens": 513}, {"question": "hi", "max_tokens": True}, {"question": "hi", "tool": "shell"}):

@@ -2,7 +2,11 @@ param([ValidateSet('api','frontend')][string]$Service = 'api')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $config = Join-Path $repo '.env'
-$allowed = @('LM_STUDIO_BASE_URL','LM_STUDIO_MODEL','LM_STUDIO_API_KEY','MODEL_TIMEOUT_SECONDS','CORS_ORIGINS','NEXT_PUBLIC_API_BASE_URL')
+$allowed = if ($Service -eq 'api') {
+    @('LM_STUDIO_BASE_URL','LM_STUDIO_MODEL','LM_STUDIO_API_KEY','MODEL_TIMEOUT_SECONDS','CORS_ORIGINS')
+} else {
+    @('NEXT_PUBLIC_API_BASE_URL')
+}
 if (Test-Path -LiteralPath $config) {
     foreach ($line in Get-Content -LiteralPath $config) {
         if ($line -match '^([A-Z_]+)=(.*)$' -and $Matches[1] -in $allowed) {
