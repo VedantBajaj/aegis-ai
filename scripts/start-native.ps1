@@ -15,6 +15,10 @@ if (Test-Path -LiteralPath $config) {
     }
 }
 if ($Service -eq 'api') {
+    # The Compose alias reaches the Windows host. Native Uvicorn is already there.
+    if ($env:LM_STUDIO_BASE_URL -eq 'http://host.docker.internal:1234/v1') {
+        $env:LM_STUDIO_BASE_URL = 'http://127.0.0.1:1234/v1'
+    }
     Set-Location (Join-Path $repo 'backend')
     if (-not (Test-Path '.venv/Scripts/python.exe')) { throw 'Create the backend venv and install requirements first; see docs/PHASE_1.md.' }
     & .venv/Scripts/python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000 --no-access-log

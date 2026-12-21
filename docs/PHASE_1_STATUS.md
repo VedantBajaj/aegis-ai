@@ -1,6 +1,47 @@
-# Phase 1 implementation checkpoint — 2026-12-20
+# Phase 1 acceptance review — 2026-12-21
 
-**IN PROGRESS.** The local dashboard, API, Compose restart and real inference checks passed. Phase 2 has neither approval nor implementation in this checkpoint.
+**Phase 1 technical acceptance passed.** The local stack passed two real LM Studio outage drills, including one after switching to a loopback-only model server. Phase 2 is unapproved and has not started.
+
+## Phase 1 acceptance checklist
+
+| Guide item | Evidence | Result |
+| --- | --- | --- |
+| A. Inventory | Reviewed the D: checkout, ignored files, Python and Node environments, host resources, hypervisor, WSL2 and Docker. Repeated the deliberate Python ValueError and observed exit 1. | Passed |
+| B. API and frontend | Live API docs, health, readiness, order schema, error display, stale values and same-tab recovery. Prior desktop and mobile browser checks are recorded below. | Passed |
+| C. Containers | Production build and Compose stop/start passed on December 20. Rechecked Compose config, loopback publishing and both healthy services on December 21. | Passed |
+| D. Model adapter | Real host and container generation. Stopped the LM Studio HTTP server, verified the outage, restarted it and retried the retained question. | Passed |
+| E. Quality and security | Repeated 14 backend tests, seven frontend tests, lint and TypeScript. No tracked .env, dependency directories, model weights, local artifacts or data directories. All three Windows listeners verified on loopback. | Passed for local use |
+| F. Git and review | The implementation and original guide were verified on GitHub main at `6eaeb62f29f836db87d699e2eaadb6bda729323d`. This follow-up includes the acceptance review and native startup adjustment. | Implementation checkpoint verified. Phase 2 requires separate approval. |
+
+## Live provider outage and recovery
+
+The tests used Chromium with real requests throughout. In each drill, `lms server stop` stopped the LM Studio HTTP server. The desktop application and both AEGIS containers stayed running. The CLI reported stopped and new TCP connections to 1234 failed. The table describes the final loopback configuration.
+
+| Observation | Before | Server stopped | After restart |
+| --- | --- | --- | --- |
+| API health and sample orders | Both 200 | Both 200 | Both 200 |
+| Model readiness | 200 | 503, `model_unavailable` | 200 |
+| Browser chat | Question entered | 503, visible error, question retained, zero answers | 200, Qwen returned 41 for 17 + 24 in 2,954.50 ms |
+
+After each restart the same tab cleared the error and input on successful retry. Both Docker container IDs stayed fixed within each drill. The API was recreated between drills to apply its new endpoint. On the first run, five readiness and chat request IDs matched API logs and the question was absent from those logs. On the final run, `scripts/verify-phase1.ps1` measured 3,224 ms direct and 3,872.89 ms for API generation. These are individual observations. Local screenshots and request metadata are in the ignored `artifacts/phase1/loopback/` directory.
+
+## Network review
+
+Docker publishes the UI and API only on 127.0.0.1 at 3000 and 8000. No listener was present on 3001. Chat preflight returned 200 for the intended UI origin and 400 for 3001.
+
+Initially, LM Studio listened on all IPv4 interfaces on port 1234. Model listing and generation succeeded without a token. The active Public Wi-Fi firewall profile blocks inbound traffic by default, with explicit LM Studio TCP and UDP allow rules for any local port and remote address. These rules remain unchanged. Re-enabling network serving could expose the unauthenticated API again.
+
+With approval, restarted the server using `lms server start --port 1234 --bind 127.0.0.1`. An adapter request inside Docker returned 43 for 28 + 15 through `host.docker.internal`. Updated the ignored `.env` to that alias and recreated the API. The running API returned 49 for 34 + 15. After the second drill, the former LAN endpoint failed to connect from Windows (curl exit 7). Only 127.0.0.1 was listening on 1234, 3000 and 8000. The native wrapper translates the default Docker URL to loopback. Its syntax and three URL cases passed. No physical remote client or full machine reboot was tested.
+
+See [LM Studio server binding](https://lmstudio.ai/docs/cli/serve/server-start), [Docker Desktop host networking](https://docs.docker.com/desktop/features/networking/networking-how-tos) and [Windows firewall precedence](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/rules).
+
+## Phase review
+
+Container localhost reaches the container itself. FastAPI needs a host address for LM Studio. During the outage the API could serve orders while its model dependency was unavailable. Even a successful HTTP response needs validation. The drill checked the answer against a known result. Sample orders remain mock data and the model has no database or execution access.
+
+---
+
+## Prior implementation evidence — 2026-12-20
 
 ## Current workspace and decisions
 
@@ -29,7 +70,7 @@ Prior evidence covered browser/API boundaries, CORS, shells, processes and threa
 
 The dashboard holds up to six independent exchanges and eight activity events in memory. Reload clears them. The model has no access to orders, databases or execution tools. The adapter bounds generation and the UI preserves a failed question. See [reproduction steps](PHASE_1.md).
 
-The browser suite simulated missing-model and failed-generation responses without stopping the host model server. A physical phone, real LM Studio shutdown/restart, GPU offload, repeated cold/warm benchmarks and a clean uncached Python install remain unverified. Next, run the provider outage drill when the host server can be interrupted and review the Phase 1 gate. Phase 2 requires explicit approval.
+The December 20 browser suite simulated missing-model and failed-generation responses. The December 21 drill above separately verified a real provider outage. Physical-phone testing, GPU offload, repeated cold/warm benchmarks and a clean uncached Python install remain outside the verified evidence.
 
 ---
 

@@ -4,12 +4,18 @@ This milestone provides the API/UI foundation and an LM Studio adapter. Orders r
 
 ## Start with Docker Desktop
 
-Requirements: a running Linux Docker Desktop engine, Compose, and LM Studio on the Windows host. Load a chat model and start its OpenAI-compatible server. Get the exact model ID from its `/v1/models` endpoint. A listed model can still be unsuitable for chat; the inference smoke test is required.
+Requirements include a running Linux Docker Desktop engine, Compose, and LM Studio on the Windows host. Load a chat model. Keep **Serve on Local Network** off and start the HTTP server on loopback. Get the exact model ID from `/v1/models`. A listed model still needs an inference smoke test.
 
 From the repository root in PowerShell:
 
 ```powershell
-Copy-Item .env.example .env # only when .env does not already exist
+lms server status
+# When stopped, start with a local-only binding
+lms server start --port 1234 --bind 127.0.0.1
+Get-NetTCPConnection -State Listen -LocalPort 1234 | Select-Object LocalAddress,LocalPort
+# Confirm only 127.0.0.1 is listed. If running on all interfaces, stop the
+# server with lms server stop when clients can be interrupted, then start as above.
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 notepad .env
 # Set LM_STUDIO_MODEL to the exact loaded chat model ID.
 # Set LM_STUDIO_API_KEY if server authentication is enabled.
@@ -29,7 +35,7 @@ Compose health checks use liveness so the dashboard remains usable when the mode
 
 ## Native development
 
-For this prepared checkout, `.env` has the user-supplied LM Studio address and model ID. Start the API and frontend in two separate PowerShell terminals from the repository root:
+For this checkout, `.env` uses the Docker Desktop host alias and the configured model ID. Start the API and frontend in two separate PowerShell terminals from the repository root:
 
 ```powershell
 ./scripts/start-native.ps1 -Service api
@@ -37,7 +43,7 @@ For this prepared checkout, `.env` has the user-supplied LM Studio address and m
 ./scripts/start-native.ps1 -Service frontend
 ```
 
-This wrapper explicitly reads supported keys from `.env`. If using the Compose example with `host.docker.internal`, change the URL to the address reachable from Windows for native mode. The setup below is for a fresh checkout.
+The wrapper reads supported keys from `.env`. For the native API it maps the default Compose URL `http://host.docker.internal:1234/v1` to `http://127.0.0.1:1234/v1` in the process environment. Custom URLs remain unchanged. The setup below is for a fresh checkout.
 
 Python 3.12 and Node 24 were used for this implementation. Use a working Python installation, not an unresolvable Windows Store alias. From the repository root:
 
