@@ -1,3 +1,4 @@
+# The build stage needs the source and development tools to compile Next.js.
 FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -7,6 +8,7 @@ ARG NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
 ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
+# Copy only the resulting server and assets so developer tooling stays behind.
 FROM node:24-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0

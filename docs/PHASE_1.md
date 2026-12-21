@@ -90,7 +90,7 @@ python scripts/check-dashboard.py
 
 Backend tests start actual HTTP API and model-stub listeners on ephemeral loopback ports. They verify schema validation, success, readiness failure/recovery, timeout, malformed/oversized provider output, sanitized errors, unavailable server, CORS and concurrency. Stub tests do not prove real inference. The standard-library unittest runner avoids adding a test-only dependency; pytest can also collect these tests if installed.
 
-The smoke script uses process variables or explicit `-ModelBase` and `-Model` arguments. Use the same model and server as the API. The script and adapter append `/no_think` only for `qwen/qwen3-4b` because this model exhausted a 64-token test before producing an answer. A length-limited completion raises a visible error. The original guide's generic 64-token example may fail with this model.
+The smoke script uses process variables or explicit `-ModelBase` and `-Model` arguments. Use the same model and server as the API. The script and adapter append `/no_think` only for `qwen/qwen3-4b` because this model exhausted a 64-token test before producing an answer. The direct check fails on a cutoff. The API retries a cutoff once with a shorter-answer instruction. The original guide's generic 64-token example may fail with this model.
 
 The browser suite uses Python Playwright (tested with 1.55.0 and Chromium). If needed, install it in a separate test environment with `python -m pip install playwright==1.55.0` and `python -m playwright install chromium`. It checks 1440 × 900 and 390 × 844, injects failure responses, then uses real services for recovery and chat. Screenshots go to ignored `artifacts/phase1/`.
 
@@ -99,7 +99,7 @@ For a real outage drill, select **Refresh data**, run `docker compose stop api`,
 ## Design choices and limits
 
 - Modular FastAPI app: routes/schema in `app/api.py`, config in `app/config.py`, provider calls in `app/model.py`. Keep future assistants behind independent authorization boundaries.
-- Host inference avoids copying model weights into API containers. Async aiohttp calls have bounded timeouts and responses, no implicit retries or redirects, and no tool execution.
+- The API makes at most one automatic retry for generation timeouts, oversized responses or token cutoffs. Both attempts share a 122-second budget and one generation lock. See the [code guide](CODE_GUIDE.md#how-automatic-retry-works) for the retry rules.
 - Request logs contain generated request IDs, route, status and latency. They omit prompts, credentials and provider response bodies. Model errors are sanitized.
 - Dependencies are pinned to installed versions used for tests. A clean network install and Linux container build still need verification; version pins alone are not proof of reproducibility. Docker base image tags are not digest-pinned.
 - API/UI runtime memory is limited to 512 MiB each in Compose. Build-time memory and host model memory are separate. Tune only after measuring the machine.

@@ -2,7 +2,15 @@
 
 **Phase 1 technical acceptance passed.** The local stack passed two real LM Studio outage drills, including one after switching to a loopback-only model server. Phase 2 is unapproved and has not started.
 
-## Phase 1 acceptance checklist
+## Phase 1 follow-up — automatic retries and code guide
+
+The [code guide](CODE_GUIDE.md) maps tasks to files, functions and tests. The backend now retries generation once after a timeout, an oversized response or a token cutoff. The dashboard marks a recovered answer and keeps the question editable if both attempts fail.
+
+- **Automated checks** — 19 backend tests and eight frontend tests passed, along with ESLint and TypeScript. A simulated provider exercised timeouts, oversized replies, mixed failures, the shared deadline and the two-attempt limit.
+- **Local stack** — Compose validation, the production build, both container health checks and direct and API inference passed. Chromium checked the dashboard at 1440 and 390 pixels wide, including failure recovery, real chat and simulated retry messages.
+- **Real retry** — A test limited one SQL question to 48 output tokens. A general request for brevity still produced a cutoff on the second attempt. After adding a specific word target, Qwen returned a complete definition through the API. In Chromium, one browser POST returned HTTP 200 with `retried: true` in 12.14 seconds of generation time. The page showed one answer, **Retried once** and one activity entry. The normal dashboard limit is unchanged. Word targets guide the model and may be exceeded.
+
+## Original Phase 1 acceptance checklist
 
 | Guide item | Evidence | Result |
 | --- | --- | --- |
@@ -11,7 +19,7 @@
 | C. Containers | Production build and Compose stop/start passed on December 20. Rechecked Compose config, loopback publishing and both healthy services on December 21. | Passed |
 | D. Model adapter | Real host and container generation. Stopped the LM Studio HTTP server, verified the outage, restarted it and retried the retained question. | Passed |
 | E. Quality and security | Repeated 14 backend tests, seven frontend tests, lint and TypeScript. No tracked .env, dependency directories, model weights, local artifacts or data directories. All three Windows listeners verified on loopback. | Passed for local use |
-| F. Git and review | The implementation and original guide were verified on GitHub main at `6eaeb62f29f836db87d699e2eaadb6bda729323d`. This follow-up includes the acceptance review and native startup adjustment. | Implementation checkpoint verified. Phase 2 requires separate approval. |
+| F. Git and review | The implementation and original guide were verified on GitHub main at `6eaeb62`. The acceptance review and native startup adjustment were verified at `60b067c541eda98e4d5e5873204d2fb34912e378`. | Acceptance checkpoint verified. Phase 2 requires separate approval. |
 
 ## Live provider outage and recovery
 

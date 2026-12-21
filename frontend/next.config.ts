@@ -1,10 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Docker copies the standalone server and its runtime dependencies into the final image.
   output: "standalone",
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // Process the global stylesheet through Tailwind when Next.js builds the dashboard.
   turbopack: {
     rules: {
       "*.css": {

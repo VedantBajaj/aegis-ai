@@ -1,5 +1,6 @@
 name: aegis-ai
 services:
+  # The browser calls this loopback port. Inside Docker the model lives on the host.
   api:
     build: ./backend
     ports:
@@ -10,6 +11,7 @@ services:
       LM_STUDIO_API_KEY: ${LM_STUDIO_API_KEY:-}
       MODEL_TIMEOUT_SECONDS: ${MODEL_TIMEOUT_SECONDS:-60}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://127.0.0.1:3000,http://localhost:3000}
+    # A model outage should leave the sample dashboard available, so probe /health.
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 15s
@@ -19,6 +21,7 @@ services:
     mem_limit: 512m
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
+  # Bake the public API URL into the browser bundle. Keep model credentials in api.
   frontend:
     build:
       context: ./frontend
@@ -26,6 +29,7 @@ services:
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://127.0.0.1:8000}
     ports:
       - "127.0.0.1:3000:3000"
+    # Wait for FastAPI to serve requests even when no model is currently loaded.
     depends_on:
       api:
         condition: service_healthy

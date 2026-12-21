@@ -1,7 +1,11 @@
+# Start one service directly on Windows. Resolve paths relative to this file
+# so running the script from a different working directory still finds .env.
 param([ValidateSet('api','frontend')][string]$Service = 'api')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $config = Join-Path $repo '.env'
+# Only import keys required by the selected process. The browser-facing
+# service needs the public API address and never needs the model token.
 $allowed = if ($Service -eq 'api') {
     @('LM_STUDIO_BASE_URL','LM_STUDIO_MODEL','LM_STUDIO_API_KEY','MODEL_TIMEOUT_SECONDS','CORS_ORIGINS')
 } else {

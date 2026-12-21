@@ -3,6 +3,9 @@
 
 import { useState } from "react";
 
+// Earlier dashboard example. Next.js selects frontend/app/page.tsx while
+// the root app directory exists. Make live dashboard changes there.
+
 const API_URL =
   "http://127.0.0.1:8000/api/orders/summary";
 
@@ -13,6 +16,7 @@ interface OrderSummary {
   source: string;
 }
 
+// Display a label and formatted value using the original two-card design.
 function MetricCard({
   label,
   value,
@@ -33,6 +37,7 @@ function MetricCard({
   );
 }
 
+// Keep the original order-only flow available for comparison with the current UI.
 export default function Home() {
   const [summary, setSummary] =
     useState<OrderSummary | null>(null);
@@ -41,6 +46,8 @@ export default function Home() {
 
   const [error, setError] = useState<string | null>(null);
 
+  // Fetch one summary for this example. The active page also validates JSON
+  // at runtime and sets a timeout, which this earlier version does not do.
   async function refreshOrders() {
     setLoading(true);
     setError(null);
