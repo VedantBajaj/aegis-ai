@@ -1,5 +1,11 @@
 # Aegis AI
 
+## Phase 2 storage
+
+The [four-page learning guide](docs/learning/AEGIS_AI_Phase_02_Data_Infrastructure_and_Persistence.pdf) explains how PostgreSQL, Qdrant and MinIO store the same synthetic test run. See the [storage runbook and verification results](docs/PHASE_2.md) for setup, permissions and troubleshooting.
+
+Run `./scripts/start-storage.ps1` followed by `./scripts/verify-storage.ps1` in PowerShell. The optional `-Recreate` check briefly interrupts the three storage services to test persistence. Use `docker compose -f compose.storage.yaml stop` to stop them independently of the dashboard.
+
 ## Run the Phase 1 implementation
 
 Use the [code guide](docs/CODE_GUIDE.md) to find a file, follow a dashboard action, change retry behavior or choose a test.
@@ -55,10 +61,10 @@ Refresh data loads a labeled sample and computes average order value in the brow
 | Area | Technologies |
 | --- | --- |
 | Application foundation | Python, FastAPI, Next.js, React, TypeScript, Tailwind CSS |
-| Proposed data and orchestration layer | PostgreSQL, Airflow, S3-compatible object storage |
-| Proposed AI and retrieval layer | LM Studio, LangGraph, Qdrant |
+| Local storage | PostgreSQL, Qdrant, MinIO |
+| Planned orchestration and retrieval | Airflow, LangGraph, embeddings and document search |
 | Proposed evaluation and observability | MLflow, OpenTelemetry, Prometheus, Grafana |
-| Proposed local deployment | Docker Compose |
+| Local deployment | Docker Compose and LM Studio on the Windows host |
 
 ## Example target workflows
 

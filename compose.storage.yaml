@@ -1,0 +1,104 @@
+# Independent lifecycle. No model, API, frontend or host listener has access.
+name: aegis-storage
+x-health: &health
+  interval: 5s
+  timeout: 4s
+  retries: 15
+  start_period: 20s
+
+x-client: &client
+  image: aegis-storage-client:phase2
+  build: ./storage/client
+  profiles: [jobs]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 192m
+  read_only: true
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_DB: aegis
+      POSTGRES_USER: aegis_owner
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_owner
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [pg_owner]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "aegis_owner", "-d", "aegis"]
+    mem_limit: 384m
+
+  qdrant:
+    image: qdrant/qdrant:v1.21.0
+    secrets: [vector_key]
+    # Keep the actual key out of the Compose config and command line.
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        export QDRANT__SERVICE__API_KEY="$$(cat /run/secrets/vector_key)"
+        test -n "$$QDRANT__SERVICE__API_KEY"
+        exec ./qdrant --disable-telemetry
+    volumes: [vectors:/qdrant/storage]
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/6333
+          printf 'GET /readyz HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          grep -q '^HTTP/1.[01] 200' <&3
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+
+  minio:
+    image: aegis-storage-minio:20251015
+    build: ./storage/minio
+    environment:
+      MINIO_ROOT_USER: aegis_local
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export MINIO_ROOT_PASSWORD="$$(cat /run/secrets/object_key)"
+        test -n "$$MINIO_ROOT_PASSWORD"
+        exec minio server /data
+    secrets: [object_key]
+    volumes: [objects:/data]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/ready"]
+    mem_limit: 512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  migrate:
+    <<: *client
+    command: [migrate]
+    secrets: [pg_owner, pg_probe]
+
+  check:
+    <<: *client
+    secrets: [pg_probe, vector_key, object_key]
+
+networks:
+  default:
+    internal: true
+
+volumes:
+  pgdata:
+  vectors:
+  objects:
+
+# Files are generated once under the already ignored artifacts directory.
+secrets:
+  pg_owner:
+    file: ./artifacts/phase2/secrets/pg_owner
+  pg_probe:
+    file: ./artifacts/phase2/secrets/pg_probe
+  vector_key:
+    file: ./artifacts/phase2/secrets/vector_key
+  object_key:
+    file: ./artifacts/phase2/secrets/object_key
