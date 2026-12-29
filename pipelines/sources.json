@@ -1,0 +1,36 @@
+[
+  {
+    "domain": "online",
+    "file": "online.zip",
+    "url": "https://archive.ics.uci.edu/static/public/352/online+retail.zip",
+    "doi": "10.24432/C5BW33",
+    "sha256": "f5385cbb54bbebf7196389109c6b0621faab0c304e3702548165e71c84aede8b",
+    "license": "CC BY 4.0"
+  },
+  {
+    "domain": "wholesale",
+    "file": "wholesale.zip",
+    "url": "https://archive.ics.uci.edu/static/public/292/wholesale+customers.zip",
+    "doi": "10.24432/C5030X",
+    "sha256": "647e6a61683ed23f48c7b04e1e2be78835eca8758b32267603fc42a1479dbfb8",
+    "license": "CC BY 4.0"
+  },
+  {
+    "domain": "pos",
+    "file": "products.csv",
+    "url": "https://data.mendeley.com/public-api/zip/kcgf45y24m/download/1",
+    "member": "Anonymous Transactional Dataset/Products.csv",
+    "doi": "10.17632/kcgf45y24m.1",
+    "sha256": "117c0715d71b3308a9f1d1660fc119788712f6f900a6125ca7a460a44e1cc5f7",
+    "license": "CC BY 4.0"
+  },
+  {
+    "domain": "pos",
+    "file": "transactions.csv",
+    "url": "https://data.mendeley.com/public-api/zip/kcgf45y24m/download/1",
+    "member": "Anonymous Transactional Dataset/Transactions.csv",
+    "doi": "10.17632/kcgf45y24m.1",
+    "sha256": "36f2412969f8241e72b5f3eb395e5af13a7ba042de1e6ecdbe32bee23723ef90",
+    "license": "CC BY 4.0"
+  }
+]

@@ -1,5 +1,15 @@
 # Aegis AI
 
+The [learning roadmap](docs/learning/README.md) follows a refund question and a failed import through the planned LangChain, MCP and LangGraph workflows. It also shows how the agent harness will limit actions and how the evaluation harness will test those limits.
+
+## Phase 3 ingestion
+
+The [Phase 3 guide](docs/learning/AEGIS_AI_Phase_03_Data_Ingestion_and_Airflow.pdf) and [runbook](docs/PHASE_3.md) trace public online sales, store receipts, wholesale clients and optional local commerce data through MinIO and PostgreSQL. A separate synthetic scenario connects services, support and refunds.
+
+With Phase 2 running, use `./scripts/start-ingestion.ps1`. Open [Apache Airflow](http://127.0.0.1:8081/), select `enterprise_ingestion` and run `./scripts/verify-ingestion.ps1` after the DAG succeeds. The native Airflow UI is local and requires sign-in. The Phase 1 dashboard continues to use mock data.
+
+On the authorized local machine, add `-IncludeIndia -IncludeLocalFeeds` to enable the Indian projection and the second DAG, `local_domain_ingestion`. This adds global commerce, grocery, synthetic claims and taxi data in separate PostgreSQL schemas. See the runbook for file locations and data limits.
+
 ## Phase 2 storage
 
 The [four-page learning guide](docs/learning/AEGIS_AI_Phase_02_Data_Infrastructure_and_Persistence.pdf) explains how PostgreSQL, Qdrant and MinIO store the same synthetic test run. See the [storage runbook and verification results](docs/PHASE_2.md) for setup, permissions and troubleshooting.
@@ -62,8 +72,9 @@ Refresh data loads a labeled sample and computes average order value in the brow
 | --- | --- |
 | Application foundation | Python, FastAPI, Next.js, React, TypeScript, Tailwind CSS |
 | Local storage | PostgreSQL, Qdrant, MinIO |
-| Planned orchestration and retrieval | Airflow, LangGraph, embeddings and document search |
-| Proposed evaluation and observability | MLflow, OpenTelemetry, Prometheus, Grafana |
+| Local data pipelines | Apache Airflow for ingestion and scheduling |
+| Planned assistant workflows | LangChain for retrieval, Model Context Protocol (MCP) for approved tools, LangGraph for routing and approval pauses, agent harness for runtime limits |
+| Proposed evaluation and observability | Evaluation harness, MLflow, OpenTelemetry, Prometheus, Grafana |
 | Local deployment | Docker Compose and LM Studio on the Windows host |
 
 ## Example target workflows

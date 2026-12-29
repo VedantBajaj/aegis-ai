@@ -1,0 +1,7 @@
+**
+!*.py
+!sources.json
+!dags/
+!dags/*.py
+!tests/
+!tests/*.py

@@ -1,0 +1,55 @@
+# Publish only Airflow's authenticated web UI on the Windows loopback interface.
+services:
+  provision:
+    image: aegis-storage-client:phase2
+    build: ./storage/client
+    profiles: [jobs]
+    entrypoint: ["python", "/setup/provision.py"]
+    volumes:
+      - ./pipelines/setup:/setup:ro
+    secrets: [pg_owner, object_key, pg_ingest, object_ingest]
+    mem_limit: 192m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  airflow:
+    image: aegis-ingestion:phase3
+    build: ./pipelines
+    command: standalone
+    ports: ["127.0.0.1:8081:8080"]
+    networks: [default, web]
+    environment:
+      AEGIS_INCLUDE_INDIA: ${AEGIS_INCLUDE_INDIA:-0}
+      AEGIS_LOCAL_FEEDS: ${AEGIS_LOCAL_FEEDS:-0}
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__CORE__PARALLELISM: "1"
+      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: "1"
+      AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: "1"
+      AIRFLOW__API__WORKERS: "1"
+      AIRFLOW__API__HOST: 0.0.0.0
+      AIRFLOW__API__BASE_URL: http://127.0.0.1:8081
+      AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://127.0.0.1:8080/execution/
+      AIRFLOW__CORE__UNIT_TEST_MODE: "false"
+      AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+      AIRFLOW__CORE__DEFAULT_TIMEZONE: UTC
+    secrets: [pg_ingest, object_ingest]
+    volumes:
+      - airflowhome:/opt/airflow
+      - ./artifacts/phase3/incoming:/incoming:ro
+    mem_limit: 2600m
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8974/health',timeout=3); u.urlopen('http://127.0.0.1:8080/api/v2/monitor/health',timeout=3)"]
+      interval: 20s
+      start_period: 150s
+      timeout: 8s
+      retries: 5
+networks:
+  web: {}
+volumes:
+  airflowhome:
+secrets:
+  pg_ingest:
+    file: ./artifacts/phase3/secrets/pg_ingest
+  object_ingest:
+    file: ./artifacts/phase3/secrets/object_ingest
