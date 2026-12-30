@@ -105,6 +105,27 @@ class SourceTests(unittest.TestCase):
                     operations.options({},invalid,date.today())
 
 class IntegrationTests(unittest.TestCase):
+    # Check deployed definitions, archived inputs and the version stamped on new attempts.
+    def test_column_lineage(self):
+        with ingest.connect() as db, db.transaction(force_rollback=True):
+            key = db.execute("SELECT ops.active_revision()").fetchone()[0]
+            self.assertTrue(key)
+            self.assertEqual(key, os.environ.get("LINEAGE_REVISION", key))
+            attempt = db.execute("""INSERT INTO ops.run_log(dag_id,run_id,try_no,status,stage)
+                VALUES ('wholesale_full','test-lineage',1,'running','archive')
+                RETURNING lineage_revision""").fetchone()
+            self.assertEqual(attempt, (key,))
+            self.assertEqual(db.execute("""SELECT count(*) FROM ops.column_lineage
+                WHERE status='implemented'""").fetchone(), (164,))
+            self.assertEqual(db.execute("""SELECT depth,inputs FROM
+                ops.trace_column('analytics.india.delivered_aov')
+                WHERE target='ecommerce.india_sales.total_amount'""").fetchall(), [(2,"Total_Amount")])
+            self.assertEqual(db.execute("""SELECT DISTINCT source_file FROM ops.column_files
+                WHERE target='retail.items.product_id' AND delivery='baseline'""").fetchall(),
+                [("transactions.csv",)])
+            self.assertFalse(db.execute("""SELECT has_table_privilege(current_user,
+                'ops.column_rules','UPDATE')""").fetchone()[0])
+
     # Reconcile primary records and foreign keys with the pinned revisions.
     def test_domains(self):
         expected = {"crm.web_customers":4372, "catalog.web_products":4070, "ecommerce.invoices":25900,

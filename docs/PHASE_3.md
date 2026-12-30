@@ -1,5 +1,7 @@
 # Phase 3 operator guide
 
+**Unexpected value?** [Trace a value](TRACE_A_VALUE.md) before reloading. The [column catalog](COLUMN_LINEAGE.md) shows sources, formulas, filters and code. A full replay skips existing keys.
+
 Use this guide to run a single dataset, investigate a failure or adjust its schedule. For data definitions, source rights and lineage see [the dataset catalog](DATASETS.md). For code navigation see the [Phase 3 field guide](learning/AEGIS_AI_Phase_03_Data_Ingestion_and_Airflow.pdf).
 
 ## 1. Open the system

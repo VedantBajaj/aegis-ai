@@ -6,6 +6,8 @@ The [learning roadmap](docs/learning/README.md) follows a refund question and a 
 
 The [Phase 3 code guide](docs/learning/AEGIS_AI_Phase_03_Data_Ingestion_and_Airflow.pdf), [operator runbook](docs/PHASE_3.md) and [dataset catalog](docs/DATASETS.md) cover the 14 datasets, ingestion code, manual reloads, age bands, file lineage, scheduling controls and quarantine.
 
+To investigate a number, [trace a value](docs/TRACE_A_VALUE.md) or search the [column catalog](docs/COLUMN_LINEAGE.md). Run `py -3.12 scripts/column-lineage.py analytics.india.delivered_aov` to see an example. Proposed calculations are documented separately from live database fields.
+
 With Phase 2 running, use `./scripts/start-ingestion.ps1`. On the authorized local machine add `-IncludeIndia -IncludeLocalFeeds`. Open [Apache Airflow](http://127.0.0.1:8081/) and choose the dataset's `_daily` or manual `_full` workflow. The two earlier combined DAGs have been retired. The Phase 1 dashboard continues to use mock data.
 
 Run `./scripts/query.ps1` to open a read-only PostgreSQL session. Use `./scripts/reload-dataset.ps1 -Dataset wholesale -Mode full -Wait` to replay only wholesale. The historical loader restores missing keys without overwriting existing records. Run `./scripts/verify-ingestion.ps1` after the enabled daily workflows finish.

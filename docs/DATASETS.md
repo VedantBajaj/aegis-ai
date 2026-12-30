@@ -1,5 +1,7 @@
 # Dataset catalog and lineage
 
+For individual fields see the [column catalog](COLUMN_LINEAGE.md). The [investigation guide](TRACE_A_VALUE.md) shows how to trace inputs, reproduce an amount, find the file and run, and review definition history.
+
 Fourteen **logical datasets** each have `<name>_daily` and `<name>_full`. One dataset can depend on several files. For example, a receipt needs both its transaction and product catalog. The current names and allowed destination tables are in [registry.py](../pipelines/registry.py). Use [the operator guide](PHASE_3.md) for reloads, parameters and SQL.
 
 ## Sources and destinations

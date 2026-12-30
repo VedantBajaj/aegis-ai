@@ -5,6 +5,8 @@ from pathlib import Path
 
 import psycopg
 from psycopg import sql
+from psycopg.types.json import Jsonb
+from column_rules import RULES, revision, validate
 from minio import Minio
 from minio.credentials import StaticProvider
 from minio.minioadmin import MinioAdmin
@@ -67,6 +69,27 @@ def provision_sql(version, filename, schemas):
         print("Domain migration applied")
 
 
+# Compare all business fields (including views) as owner, then publish in one transaction.
+def publish_lineage():
+    schemas = sorted({table.split(".")[0] for tables in DATASETS.values() for table in tables})
+    with psycopg.connect(host="postgres", dbname="aegis", user="aegis_owner",
+                         password=secret("pg_owner"), connect_timeout=8) as db:
+        db.execute("SELECT pg_advisory_xact_lock(372042)")
+        columns = db.execute("""SELECT table_schema||'.'||table_name||'.'||column_name,data_type
+            FROM information_schema.columns WHERE table_schema=ANY(%s)""", (schemas,)).fetchall()
+        validate(DATASETS, dict(columns))
+        key = revision()
+        if db.execute("""INSERT INTO ops.lineage_versions(revision) VALUES(%s)
+                         ON CONFLICT DO NOTHING RETURNING revision""", (key,)).fetchone():
+            with db.cursor() as cur:
+                cur.executemany("INSERT INTO ops.column_rules VALUES (%s,%s,%s)",
+                                [(key, target, Jsonb(spec)) for target, spec in RULES.items()])
+        db.execute("""INSERT INTO ops.lineage_current(revision) VALUES(%s)
+            ON CONFLICT (singleton) DO UPDATE SET revision=excluded.revision
+            WHERE lineage_current.revision<>excluded.revision""", (key,))
+        print(f"Lineage {key[:12]} checked {len(columns)} fields, {len(RULES)} definitions")
+
+
 # A separate MinIO identity can read and write only the dedicated archive prefix.
 def provision_archive():
     root = StaticProvider("aegis_local", secret("object_key"))
@@ -91,4 +114,6 @@ if __name__ == "__main__":
     provision_sql(2, "002_local.sql", ("market", "grocery", "claims", "mobility"))
     provision_sql(3, "003_operations.sql", ())
     provision_sql(4, "004_status.sql", ())
+    provision_sql(5, "005_column_lineage.sql", ())
+    publish_lineage()
     provision_archive()
