@@ -10,6 +10,9 @@ from pathlib import Path
 from botocore.exceptions import ClientError
 import psycopg
 import ingest
+import operations
+import sqlite3
+from registry import DATASETS, available
 import local_india
 
 
@@ -73,6 +76,34 @@ class SourceTests(unittest.TestCase):
         self.assertTrue(any(t[-1] is None for t in result["tickets"]))
 
 
+    # Date arithmetic uses the completed age on the preparation date, never the source's age label.
+    def test_irreversible_masks(self):
+        day=date(2026,1,1)
+        self.assertEqual(local_india.age_group("2001-01-02",day),"18-24")
+        self.assertEqual(local_india.age_group("2001-01-01",day),"25-34")
+        self.assertIsNone(local_india.age_group("2030-01-01",day))
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            (root/"customers.csv").write_text("Customer_Name,Phone,Email,Date_of_Birth\nprivate,12345,private@example.test,2001-01-02\n")
+            local_india.masks(root,root/"masked",day)
+            row=(root/"masked/masks.csv").read_text().splitlines()[1]
+            self.assertEqual(row,"1,2026-01-01,18-24,***,***@***,***,****-**-**")
+
+    # Test inclusive daily lookback versus full replay without relying on a real sales delivery.
+    def test_window(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp, patch.object(ingest,"BASE",Path(temp)):
+            for stamp in ("2026-05-01","2026-05-10","2026-05-11"):
+                folder=Path(temp)/"deltas/wholesale"/stamp
+                folder.mkdir(parents=True)
+                (folder/"wholesale.clients.csv").write_text("header")
+            args=operations.options({},{"as_of":"2026-05-10"},date.today())
+            self.assertEqual(len(list(operations.source_items("wholesale","daily",args))),2)
+            self.assertEqual(len(list(operations.source_items("wholesale","full",args))),3)
+            for invalid in ({"sql":"blocked"},{"lookback_days":0},{"as_of":"2026-02-31"},{"max_rejects":False}):
+                with self.assertRaises(operations.PolicyError):
+                    operations.options({},invalid,date.today())
+
 class IntegrationTests(unittest.TestCase):
     # Reconcile primary records and foreign keys with the pinned revisions.
     def test_domains(self):
@@ -98,7 +129,7 @@ class IntegrationTests(unittest.TestCase):
     # Verify repeated DAG runs did not multiply daily events and all demo links remain explicit.
     def test_daily_counts(self):
         with ingest.connect() as db:
-            days = db.execute("SELECT count(*) FROM ingest.batches WHERE batch_id LIKE 'events-%'").fetchone()[0]
+            days = db.execute("SELECT count(DISTINCT service_day) FROM services.bookings").fetchone()[0]
             self.assertGreater(days, 0)
             groups = db.execute("""SELECT service_day, count(distinct b.booking_id), count(t.ticket_id),
                  count(t.resolved_at) FROM services.bookings b JOIN demo.accounts a USING(account_id)
@@ -107,7 +138,7 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(len(groups), days)
             for day, *counts in groups:
                 self.assertEqual(counts, [24, 12, 8])
-                self.assertEqual(ingest.run_demo(day,"verification")["status"], "skipped")
+                self.assertEqual(len(ingest.events(day)["tickets"]),12)
             self.assertEqual(db.execute("""SELECT state, sum(amount_usd) FROM finance.refunds
                            WHERE synthetic GROUP BY state ORDER BY state""").fetchall(),
                              [("completed", 50), ("pending", 10)])
@@ -169,7 +200,7 @@ class IntegrationTests(unittest.TestCase):
     def test_archive(self):
         client = ingest.archive()
         with ingest.connect() as db:
-            items = db.execute("SELECT object_key,sha256 FROM ingest.files").fetchall()
+            items = db.execute("SELECT object_key,sha256 FROM ingest.files UNION SELECT archive_key,sha256 FROM ops.lineage").fetchall()
             self.assertGreaterEqual(len(items), 6)
             for key, digest in items:
                 ingest.read_object(client, {"key": key, "file": key, "sha256": digest})
@@ -177,11 +208,51 @@ class IntegrationTests(unittest.TestCase):
             client.list_objects_v2(Bucket="aegis-checks")
         self.assertEqual(denied.exception.response["ResponseMetadata"]["HTTPStatusCode"], 403)
 
-    # A conflicting replacement may not run its writer.
+    # Run a genuine mixed-type COPY and roll back the entire test, including the quality ticket.
+    def test_mixed_rows(self):
+        item={"file":"test.csv","sha256":"0"*64,"targets":["market.practice"]}
+        content=(b"line_no,buyer_key,category,amount,time_ms,known_user,known_product\n"
+                 b"-10,2,fixture,4.25,1,true,true\n-11,2,fixture,private-invalid,2,true,true\n"
+                 b"-12,2,fixture,7.50,3,true,true\n")
+        with ingest.connect() as db, db.transaction(force_rollback=True):
+            audit=operations.Audit(db,"practice_daily","test_rollback",1,"load_and_validate")
+            audit.args={"max_rejects":2}
+            self.assertEqual(operations.load_csv(db,audit,item,content),2)
+            self.assertEqual(operations.load_csv(db,audit,item,content),0)
+            issue=db.execute("SELECT record_no,field_name,reason FROM ops.quarantine WHERE attempt_id=%s",
+                             (audit.id,)).fetchall()
+            self.assertEqual(len(issue),1)
+            self.assertEqual(issue[0][:2],(3,"amount"))
+            self.assertNotIn("private",issue[0][2])
+            with self.assertRaises(operations.PolicyError), db.transaction():
+                operations.load_csv(db,audit,item,content)
+            audit.report("failed","Invalid test record","PolicyError")
+            self.assertEqual(db.execute("SELECT status,stage FROM ops.latest WHERE attempt_id=%s",
+                                       (audit.id,)).fetchone(),("failed","load_and_validate"))
+
+    # Confirm that the normal query account sees age bands and cannot read the separate table.
+    def test_control_permissions(self):
+        with ingest.connect() as db:
+            self.assertEqual(db.execute("""SELECT count(*),count(daily_utc) FROM ops.dag_control""").fetchone(),
+                             (2*len(DATASETS),len(DATASETS)))
+            self.assertEqual(db.execute("""SELECT has_schema_privilege('aegis_reader','privacy','usage'),
+                has_column_privilege('aegis_reader','ops.dag_control','enabled','update'),
+                has_column_privilege('aegis_operator','ops.dag_control','enabled','update'),
+                has_column_privilege('aegis_ingest','ops.dag_control','enabled','update')""").fetchone(),
+                (False,False,True,False))
+            if os.getenv("AEGIS_INCLUDE_INDIA")=="1":
+                self.assertEqual(db.execute("""SELECT count(*) FROM crm.india_age_groups
+                                  WHERE age_group IS NOT NULL""").fetchone()[0],40000)
+
+    # A replay may reuse an identical archive but cannot silently replace an existing dated file.
     def test_revision_conflict(self):
-        with self.assertRaisesRegex(ValueError, "Changed input"):
-            ingest.commit_batch("online", [{"file":"online.zip","sha256":"invalid"}], "test",
-                                lambda db: self.fail("Writer should not run"))
+        with ingest.connect() as db, db.transaction(force_rollback=True):
+            audit=operations.Audit(db,"practice_daily","test_revision",1,"load_and_validate")
+            item={"file":"deltas/practice/2025-01-01/market.practice.csv","sha256":"0"*64}
+            operations.mark(db,audit,item)
+            self.assertFalse(operations.pending(db,audit,item))
+            with self.assertRaises(operations.PolicyError):
+                operations.pending(db,audit,dict(item,sha256="1"*64))
 
     # Query the native Airflow 3 API using the existing local account. Never print the token.
     def test_airflow_history(self):
@@ -193,25 +264,27 @@ class IntegrationTests(unittest.TestCase):
             token = json.load(stream)["access_token"]
 
         # Restrict these authenticated calls to this DAG on the container loopback.
-        def query(path, dag_id="enterprise_ingestion"):
-            url = base + "/api/v2/dags/" + dag_id + path
+        def query(path):
+            url = base + path
             req = urllib.request.Request(url, headers={"Authorization":"Bearer " + token})
             with urllib.request.urlopen(req, timeout=15) as stream:
                 return json.load(stream)
 
-        self.assertFalse(query("")["is_paused"])
-        runs = query("/dagRuns?order_by=-start_date")["dag_runs"]
-        self.assertEqual(runs[0]["state"], "success")
-        self.assertTrue(any(r["run_type"] == "scheduled" and r["state"] == "success" for r in runs))
-        if os.getenv("AEGIS_LOCAL_FEEDS") == "1":
-            local = query("/dagRuns?order_by=-start_date", "local_domain_ingestion")["dag_runs"]
-            self.assertEqual(local[0]["state"], "success")
-            self.assertTrue(any(r["run_type"] == "scheduled" and r["state"] == "success" for r in local))
-        if os.getenv("VERIFY_RETRY") == "1":
-            probe = query("/dagRuns/retry_probe_phase3/taskInstances")["task_instances"]
-            self.assertEqual(len(probe), 6)
-            self.assertTrue(all(t["state"] == "success" for t in probe))
-            self.assertEqual(next(t["try_number"] for t in probe if t["task_id"] == "daily_demo"), 2)
+        dags=query("/api/v2/dags?limit=100")["dags"]
+        registered={row["dag_id"] for row in dags}
+        expected={name+"_"+mode for name in DATASETS for mode in ("daily","full")}
+        self.assertFalse(expected-registered)
+        with ingest.connect() as db:
+            for name in DATASETS:
+                if available(name):
+                    self.assertTrue(db.execute("""SELECT 1 FROM ops.run_log WHERE dag_id=%s
+                         AND stage='load_and_validate' AND status IN ('success','with_rejects')""",
+                         (name+"_daily",)).fetchone(),name)
+        if os.getenv("VERIFY_RETRY")=="1":
+            with sqlite3.connect("file:/opt/airflow/airflow.db?mode=ro",uri=True) as db:
+                recovered=db.execute("""SELECT 1 FROM task_instance WHERE state='success'
+                       AND try_number>1 AND (run_id='retry_probe_phase3' OR dag_id LIKE '%_daily')""").fetchone()
+                self.assertIsNotNone(recovered,"No recovered attempt in Airflow history")
 
 
 if __name__ == "__main__":

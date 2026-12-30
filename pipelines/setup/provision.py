@@ -1,5 +1,6 @@
 """One-shot administrator job. Airflow never receives owner or root credentials."""
 import hashlib
+import sys
 from pathlib import Path
 
 import psycopg
@@ -7,6 +8,9 @@ from psycopg import sql
 from minio import Minio
 from minio.credentials import StaticProvider
 from minio.minioadmin import MinioAdmin
+
+sys.path.insert(0, "/opt")
+from registry import DATASETS
 
 SCHEMAS = ("ingest", "crm", "catalog", "ecommerce", "retail", "wholesale",
            "demo", "services", "support", "finance")
@@ -44,6 +48,13 @@ def provision_sql(version, filename, schemas):
                 continue
             db.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(name)))
         db.execute(body)
+        if version == 3:
+            # Keep customer and product feeds earlier than orders and fictional bookings.
+            for i, name in enumerate(DATASETS):
+                for mode in ("daily", "full"):
+                    clock = f"{1+i//6:02}:{(i%6)*10:02}" if mode == "daily" else None
+                    db.execute("INSERT INTO ops.dag_control(dag_id,dataset,mode,daily_utc) VALUES(%s,%s,%s,%s)",
+                               (name+"_"+mode, name, mode, clock))
         for name in schemas:
             schema = sql.Identifier(name)
             role = sql.Identifier("team_" + name)
@@ -78,4 +89,6 @@ def provision_archive():
 if __name__ == "__main__":
     provision_sql(1, "001_domains.sql", SCHEMAS)
     provision_sql(2, "002_local.sql", ("market", "grocery", "claims", "mobility"))
+    provision_sql(3, "003_operations.sql", ())
+    provision_sql(4, "004_status.sql", ())
     provision_archive()

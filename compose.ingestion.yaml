@@ -7,6 +7,7 @@ services:
     entrypoint: ["python", "/setup/provision.py"]
     volumes:
       - ./pipelines/setup:/setup:ro
+      - ./pipelines/registry.py:/opt/registry.py:ro
     secrets: [pg_owner, object_key, pg_ingest, object_ingest]
     mem_limit: 192m
     cap_drop: [ALL]

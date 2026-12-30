@@ -4,11 +4,11 @@ The [learning roadmap](docs/learning/README.md) follows a refund question and a 
 
 ## Phase 3 ingestion
 
-The [Phase 3 guide](docs/learning/AEGIS_AI_Phase_03_Data_Ingestion_and_Airflow.pdf) and [runbook](docs/PHASE_3.md) trace public online sales, store receipts, wholesale clients and optional local commerce data through MinIO and PostgreSQL. A separate synthetic scenario connects services, support and refunds.
+The [Phase 3 code guide](docs/learning/AEGIS_AI_Phase_03_Data_Ingestion_and_Airflow.pdf), [operator runbook](docs/PHASE_3.md) and [dataset catalog](docs/DATASETS.md) cover the 14 datasets, ingestion code, manual reloads, age bands, file lineage, scheduling controls and quarantine.
 
-With Phase 2 running, use `./scripts/start-ingestion.ps1`. Open [Apache Airflow](http://127.0.0.1:8081/), select `enterprise_ingestion` and run `./scripts/verify-ingestion.ps1` after the DAG succeeds. The native Airflow UI is local and requires sign-in. The Phase 1 dashboard continues to use mock data.
+With Phase 2 running, use `./scripts/start-ingestion.ps1`. On the authorized local machine add `-IncludeIndia -IncludeLocalFeeds`. Open [Apache Airflow](http://127.0.0.1:8081/) and choose the dataset's `_daily` or manual `_full` workflow. The two earlier combined DAGs have been retired. The Phase 1 dashboard continues to use mock data.
 
-On the authorized local machine, add `-IncludeIndia -IncludeLocalFeeds` to enable the Indian projection and the second DAG, `local_domain_ingestion`. This adds global commerce, grocery, synthetic claims and taxi data in separate PostgreSQL schemas. See the runbook for file locations and data limits.
+Run `./scripts/query.ps1` to open a read-only PostgreSQL session. Use `./scripts/reload-dataset.ps1 -Dataset wholesale -Mode full -Wait` to replay only wholesale. The historical loader restores missing keys without overwriting existing records. Run `./scripts/verify-ingestion.ps1` after the enabled daily workflows finish.
 
 ## Phase 2 storage
 

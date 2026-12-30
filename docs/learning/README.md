@@ -4,11 +4,11 @@
 
 ## Phase guides
 
-Start on page 2 of any guide for a standalone exercise. Save the code in a scratch Python file and run it with Python 3.12. The output shown uses synthetic inputs. Page 3 maps the proposed implementation to files and functions. For Phases 6–12, page 4 adds a framework walkthrough that needs its planned dependencies and application code. The final page lists future tests and official references.
+Start on page 2 for a standalone exercise. Save the code in a scratch Python file and run it with Python 3.12. The output shown uses synthetic inputs. Phase 3 includes a dataset catalog on pages 3–4, a code index on pages 5–6, and operator instructions on pages 7–10. For Phases 6–12, page 4 adds a framework walkthrough that needs its planned dependencies and application code.
 
 | Phase | Learning guide | Pages | Worked example |
 | --- | --- | ---: | --- |
-| 3 | [Data ingestion with Airflow](AEGIS_AI_Phase_03_Data_Ingestion_and_Airflow.pdf) | 5 | Can a retry double the count? |
+| 3 | [Ingestion code and operator guide](AEGIS_AI_Phase_03_Data_Ingestion_and_Airflow.pdf) | 10 | How do I replay one dataset? |
 | 4 | [Defining a trusted refund total](AEGIS_AI_Phase_04_Analytics_Engineering.pdf) | 4 | Which rows belong in May? |
 | 5 | [Data quality and incidents](AEGIS_AI_Phase_05_Data_Quality_and_Incidents.pdf) | 4 | When is $70 a warning sign? |
 | 6 | [Indexing with LangChain](AEGIS_AI_Phase_06_LangChain_Indexing_and_Embeddings.pdf) | 5 | Which passage may the user see? |

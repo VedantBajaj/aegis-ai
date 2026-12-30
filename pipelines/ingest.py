@@ -1,22 +1,15 @@
 """Load fixed source revisions and generate separately labeled training events."""
 import csv
-import hashlib
 import io
-import json
-import os
-import zipfile
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import boto3
-import openpyxl
 import psycopg
 from botocore.config import Config
 from botocore.exceptions import ClientError
-from psycopg.types.json import Jsonb
 
 from fetch import SOURCES, validate
-from local_india import FIELDS
 
 BASE = Path("/incoming")
 BUCKET = "aegis-ingestion"
@@ -67,78 +60,6 @@ def save_object(client, data, item):
     return item
 
 
-# Pin one manifest per run. Only file metadata crosses the Airflow task boundary.
-def archive_inputs():
-    client = archive()
-    sources = list(SOURCES)
-    if os.environ.get("AEGIS_INCLUDE_INDIA") == "1":
-        local = json.loads((BASE / "india/manifest.json").read_text())
-        for name in FIELDS:
-            sources.append({"file": f"india/{name}.csv", "domain": "india",
-                            "sha256": local[name]["sha256"], "license": "Local use only",
-                            "doi": "user-supplied projection"})
-    result = {}
-    for item in sources:
-        saved = save_object(client, (BASE / item["file"]).read_bytes(), item)
-        result.setdefault(item["domain"], []).append(saved)
-    return result
-
-
-# Stream rows with PostgreSQL COPY so an entire workbook need not fit in memory.
-def copy_rows(db, command, rows):
-    count = 0
-    with db.cursor() as cur, cur.copy(command) as stream:
-        for row in rows:
-            stream.write_row(row)
-            count += 1
-    if not count:
-        raise ValueError("Empty input")
-    return count
-
-
-# Treat the workbook row as line identity. A missing customer stays null.
-def web_rows(sheet):
-    rows = iter(sheet.values)
-    if tuple(next(rows)) != ("InvoiceNo", "StockCode", "Description", "Quantity",
-                             "InvoiceDate", "UnitPrice", "CustomerID", "Country"):
-        raise ValueError("Online header changed")
-    for index, row in enumerate(rows, 2):
-        invoice, sku, desc, qty, stamp, price, customer, country = row
-        if not invoice or not sku or not isinstance(stamp, datetime):
-            raise ValueError(f"Bad online row {index}")
-        yield index, str(invoice), str(sku), desc, qty, stamp, price, country, customer
-
-
-# Resolve customer and product keys inside one transaction, retaining credits and corrections.
-def online(db, data):
-    with zipfile.ZipFile(io.BytesIO(data["online.zip"])) as z:
-        book = openpyxl.load_workbook(io.BytesIO(z.read("Online Retail.xlsx")), read_only=True, data_only=True)
-    db.execute("""CREATE TEMP TABLE raw_web (row_id int, invoice text, sku text, description text,
-                qty integer, stamp timestamp, price numeric, country text, customer text) ON COMMIT DROP""")
-    try:
-        n = copy_rows(db, "COPY raw_web FROM STDIN", web_rows(book.active))
-    finally:
-        book.close()
-    customers = db.execute("""INSERT INTO crm.web_customers
-                            SELECT DISTINCT customer FROM raw_web WHERE customer IS NOT NULL""").rowcount
-    products = db.execute("INSERT INTO catalog.web_products SELECT DISTINCT sku FROM raw_web").rowcount
-    orders = db.execute("""INSERT INTO ecommerce.invoices SELECT DISTINCT invoice, customer,
-                         upper(left(invoice,1))='C' FROM raw_web""").rowcount
-    db.execute("""INSERT INTO ecommerce.lines
-               SELECT row_id,invoice,sku,description,qty,stamp,price,country FROM raw_web""")
-    return {"lines": n, "customers": customers, "products": products, "invoices": orders}
-
-
-# Keep the original monetary units and source row number as the wholesale client key.
-def wholesale(db, data):
-    with zipfile.ZipFile(io.BytesIO(data["wholesale.zip"])) as z:
-        rows = csv.reader(io.StringIO(z.read("Wholesale customers data.csv").decode("utf-8-sig")))
-        if next(rows) != "Channel,Region,Fresh,Milk,Grocery,Frozen,Detergents_Paper,Delicassen".split(","):
-            raise ValueError("Wholesale header changed")
-        return {"clients": copy_rows(db, "COPY wholesale.clients FROM STDIN",
-                                     ((i, *row) for i, row in enumerate(rows, 1)))}
-
-
 # Require the exact column order wherever a CSV is mapped directly to typed SQL columns.
 def csv_rows(content, fields, delimiter=","):
     rows = csv.reader(io.StringIO(content.decode("utf-8-sig")), delimiter=delimiter)
@@ -164,77 +85,6 @@ def expand_items(receipt, labels, expected, lookup):
     if len(names) != int(expected) or any(name not in lookup for name in names):
         raise ValueError("Unknown product or incorrect item count")
     return [(receipt, i, lookup[name]) for i, name in enumerate(names, 1)]
-
-
-# Retain actual receipt totals. Never divide a multi-item amount across products by guesswork.
-def pos(db, data):
-    products = list(csv_rows(data["products.csv"],
-                    "ProductId ProductName Variant Category Price Description".split(), ";"))
-    lookup = catalog_lookup(products)
-    copy_rows(db, "COPY catalog.pos_products FROM STDIN", products)
-    fields = "Outlet Date Time NetSales Tax TotalAmount ReceiptNumber Items TotalItem PaymentMethod UseLoyaltyCard"
-    outlets, receipts, lines = set(), [], []
-    for store, day, tm, net, tax, amount, ref, names, count, method, loyalty in csv_rows(
-            data["transactions.csv"], fields.split()):
-        outlets.add(store)
-        receipts.append((ref, store, day + " " + tm, net, tax, amount, method, loyalty))
-        lines.extend(expand_items(ref, names, count, lookup))
-    copy_rows(db, "COPY retail.outlets FROM STDIN", ((key,) for key in sorted(outlets)))
-    copy_rows(db, "COPY retail.receipts FROM STDIN", receipts)
-    copy_rows(db, "COPY retail.items FROM STDIN", lines)
-    return {"receipts": len(receipts), "items": len(lines), "outlets": len(outlets), "products": len(products)}
-
-
-# Join the permitted local projection on remapped keys. Foreign keys fail the entire batch on bad links.
-def india(db, data):
-    counts = {}
-    for name, table in [("customers", "crm.india_customers"), ("products", "catalog.india_products"),
-                        ("sales", "ecommerce.india_sales")]:
-        rows = csv_rows(data[f"india/{name}.csv"], FIELDS[name])
-        if name == "products":
-            rows = list(rows)
-            brands = sorted({row[2] for row in rows})
-            counts["brands"] = copy_rows(db, "COPY catalog.india_brands FROM STDIN", ((x,) for x in brands))
-        counts[name] = copy_rows(db, f"COPY {table} FROM STDIN", rows)
-    return counts
-
-
-LOADERS = {"online": online, "pos": pos, "wholesale": wholesale, "india": india}
-
-
-
-# Serialize competing runs for a batch. Its rows and audit record either both commit or both roll back.
-def commit_batch(batch, files, run_id, writer):
-    fingerprint = sorted((f["file"], f["sha256"]) for f in files)
-    revision = hashlib.sha256(json.dumps(fingerprint).encode()).hexdigest()
-    with connect() as db:
-        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (batch,))
-        old = db.execute("SELECT revision,row_counts FROM ingest.batches WHERE batch_id=%s", (batch,)).fetchone()
-        if old:
-            if old[0] != revision:
-                raise ValueError(f"Changed input for {batch}. Review before replacing this snapshot.")
-            return {"status": "skipped", "counts": old[1]}
-        counts = writer(db)
-        db.execute("INSERT INTO ingest.batches(batch_id,revision,run_id,row_counts) VALUES (%s,%s,%s,%s)",
-                   (batch, revision, run_id, Jsonb(counts)))
-        for item in files:
-            db.execute("INSERT INTO ingest.files VALUES (%s,%s,%s,%s,%s)",
-                       (batch, item["key"], item["sha256"], item["doi"], item["license"]))
-        return {"status": "loaded", "counts": counts}
-
-
-# Read exclusively from the verified archive. Keep the local dataset optional.
-def load_source(name, manifest, run_id):
-    if name == "india" and name not in manifest:
-        return {"status": "disabled"}
-    files = manifest[name]
-
-    # Defer the archive read and parsing until we know this is a new batch.
-    def write(db):
-        client = archive()
-        return LOADERS[name](db, {f["file"]: read_object(client, f) for f in files})
-
-    return commit_batch(name, files, run_id, write)
 
 
 OFFERS = [("Delivery", 5), ("Installation", 35), ("Extended warranty", 20), ("Returns", 0)]
@@ -280,28 +130,3 @@ TARGETS = {
     "bookings": "services.bookings(booking_id,account_id,offering,service_day)",
     "tickets": "support.tickets(ticket_id,booking_id,issue,opened_at,resolved_at)",
 }
-
-
-# Archive the exact generated payload before loading it. Failed transactions can reuse the object.
-def generated(batch, payload, run_id):
-    data = json.dumps({"synthetic": True, "rows": payload}, sort_keys=True).encode()
-    client = archive()
-    item = save_object(client, data, {"file": batch + ".json", "sha256": hashlib.sha256(data).hexdigest(),
-                                      "doi": "AEGIS generator v1", "license": "Synthetic demo, local only"})
-
-    # Target order follows foreign keys, independently of JSON key ordering.
-    def write(db):
-        rows = json.loads(read_object(client, item))["rows"]
-        return {key: copy_rows(db, f"COPY {table} FROM STDIN", rows[key])
-                for key, table in TARGETS.items() if key in rows}
-
-    return commit_batch(batch, [item], run_id, write)
-
-
-# Freeze the bridge on the first run, even when later runs change the optional source setting.
-def run_demo(day, run_id):
-    with connect() as db:
-        exists = db.execute("SELECT 1 FROM ingest.batches WHERE batch_id='scenario'").fetchone()
-        if not exists:
-            generated("scenario", scenario(db), run_id)
-    return generated("events-" + str(day), events(day), run_id)

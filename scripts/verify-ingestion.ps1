@@ -11,3 +11,7 @@ if ($health.scheduler.status -ne 'healthy') { throw 'Airflow scheduler is unheal
 Get-Content (Join-Path $PSScriptRoot '../pipelines/tests/test_ingestion.py') -Raw |
     docker exec -i -e "VERIFY_RETRY=$flag" $id python -
 if ($LASTEXITCODE) { throw 'Phase 3 verification failed.' }
+if (Test-Path (Join-Path $PSScriptRoot '../artifacts/phase3/tools/duckdb')) {
+    py -3.12 (Join-Path $PSScriptRoot '../pipelines/tests/test_preparation.py')
+    if ($LASTEXITCODE) { throw 'Windows file preparation checks failed.' }
+}
